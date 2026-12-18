@@ -40,3 +40,17 @@ export async function checkInBooking(bookingId) {
     })
   );
 }
+
+export async function fetchBookingDetail(bookingId) {
+  return parseResponse(await fetch(`/api/bookings/${bookingId}`));
+}
+
+export async function extendBooking(bookingId, extraDays) {
+  return parseResponse(
+    await fetch(`/api/bookings/${bookingId}/extend`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ extraDays }),
+    })
+  );
+}
