@@ -54,3 +54,20 @@ export async function extendBooking(bookingId, extraDays) {
     })
   );
 }
+
+export async function checkOutBooking(bookingId, cardReturned) {
+  return parseResponse(
+    await fetch(`/api/bookings/${bookingId}/checkout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cardReturned }),
+    })
+  );
+}
+
+export async function fetchMonthlyReport(month) {
+  const params = new URLSearchParams();
+  if (month) params.set("month", month);
+  const query = params.toString();
+  return parseResponse(await fetch(`/api/reports/monthly${query ? `?${query}` : ""}`));
+}
