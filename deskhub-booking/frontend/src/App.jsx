@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createBooking, fetchBookings, fetchHealth, fetchZones } from "./api/bookingsApi";
+import { checkInBooking, createBooking, fetchBookings, fetchHealth, fetchZones } from "./api/bookingsApi";
 
 const INITIAL_FORM = {
   zoneId: "1",
@@ -15,6 +15,12 @@ const STATUS_LABELS = {
   CANCELLED: "Đã huỷ",
 };
 
+const ZONE_TYPE_LABELS = {
+  OPEN: "OPEN (Khu mở)",
+  QUIET: "QUIET (Khu yên tĩnh)",
+  PRIVATE: "PRIVATE (Phòng riêng)",
+};
+
 const money = (value) => `${Number(value || 0).toLocaleString("vi-VN")} VND`;
 
 export default function App() {
@@ -22,7 +28,7 @@ export default function App() {
   const [zones, setZones] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
-  const [filters, setFilters] = useState({ status: "", q: "" });
+  const [filters, setFilters] = useState({ status: "", zoneType: "", q: "" });
   const [banner, setBanner] = useState(null);
 
   async function refreshList(nextFilters = filters) {
@@ -38,7 +44,12 @@ export default function App() {
   useEffect(() => {
     refreshList();
     fetchZones()
-      .then((data) => setZones(data.zones))
+      .then((data) => {
+        setZones(data.zones);
+        if (data.zones.length > 0) {
+          setForm((prev) => ({ ...prev, zoneId: String(data.zones[0].id) }));
+        }
+      })
       .catch((err) => setBanner({ type: "err", text: err.message }));
   }, []);
 
@@ -47,7 +58,17 @@ export default function App() {
     try {
       const data = await createBooking({ ...form, zoneId: Number(form.zoneId) });
       setBanner({ type: "ok", text: `Đã tạo đơn #${data.booking.id}` });
-      setForm(INITIAL_FORM);
+      setForm((prev) => ({ ...INITIAL_FORM, zoneId: prev.zoneId }));
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleCheckIn(bookingId) {
+    try {
+      const data = await checkInBooking(bookingId);
+      setBanner({ type: "ok", text: `Đã check-in đơn #${data.booking.id} (${data.booking.customerName})` });
       await refreshList();
     } catch (err) {
       setBanner({ type: "err", text: err.message });
@@ -95,9 +116,15 @@ export default function App() {
 
       <div className="card">
         <div className="filter-row">
-          <select value={filters.status} onChange={(e) => changeFilter("status", e.target.value)}>
+          <select aria-label="Lọc trạng thái" value={filters.status} onChange={(e) => changeFilter("status", e.target.value)}>
             <option value="">Tất cả trạng thái</option>
             {Object.entries(STATUS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+          <select aria-label="Lọc loại khu" value={filters.zoneType} onChange={(e) => changeFilter("zoneType", e.target.value)}>
+            <option value="">Tất cả loại khu</option>
+            {Object.entries(ZONE_TYPE_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
@@ -106,19 +133,31 @@ export default function App() {
         <table>
           <thead>
             <tr>
-              <th>ID</th><th>Khu</th><th>Khách</th><th>Thời gian</th><th>Tiền thuê</th><th>Cọc</th><th>Trạng thái</th>
+              <th>ID</th><th>Khu</th><th>Khách</th><th>Thời gian</th><th>Tiền thuê</th><th>Cọc</th><th>Trạng thái</th><th>Hành động</th>
             </tr>
           </thead>
           <tbody>
             {bookings.map((booking) => (
               <tr key={booking.id}>
                 <td>{booking.id}</td>
-                <td>{booking.zone?.name}</td>
+                <td>
+                  {booking.zone?.name}{" "}
+                  <span className="badge">{booking.zone?.zoneType}</span>
+                </td>
                 <td>{booking.customerName}</td>
                 <td>{booking.startDate} → {booking.endDate}</td>
                 <td>{money(booking.bookingFee + booking.extensionFee)}</td>
                 <td>{money(booking.deposit)}</td>
                 <td>{STATUS_LABELS[booking.status] || booking.status}</td>
+                <td>
+                  <div className="actions">
+                    {booking.status === "RESERVED" && (
+                      <button type="button" onClick={() => handleCheckIn(booking.id)}>
+                        Check-in
+                      </button>
+                    )}
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
